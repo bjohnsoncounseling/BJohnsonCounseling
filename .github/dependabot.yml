@@ -22,7 +22,8 @@
 version: 2
 
 updates:
-  # Root: the Astro site (astro, @astrojs/*, fontsource, typescript).
+  # Root: the Astro site (astro, @astrojs/*, fontsource, typescript, prettier,
+  # prettier-plugin-astro).
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -54,11 +55,12 @@ updates:
     open-pull-requests-limit: 5
     groups:
       # Listed FIRST: a dependency joins the first group it matches.
-      # @cloudflare/vitest-plugin pins wrangler at an exact version (1.5.1 ->
-      # wrangler 4.157.0, 1.6.1 -> 4.159.0). Bumping wrangler alone makes npm
-      # install a second, nested wrangler under the plugin, so the tests run
-      # against a different wrangler from the one that deploys. No
-      # update-types filter: a wrangler major must move with the plugin too.
+      # Each @cloudflare/vitest-plugin release pins wrangler at an exact
+      # version (`npm view @cloudflare/vitest-plugin@<v> dependencies.wrangler`
+      # shows which). Bumping wrangler alone makes npm install a second,
+      # nested wrangler under the plugin, so the tests run against a
+      # different wrangler from the one that deploys. No update-types
+      # filter: a wrangler major must move with the plugin too.
       # It still gets a PR of its own, apart from the minor/patch bundle.
       # Check `npm ls wrangler` shows one copy after merging.
       worker-wrangler-lockstep:
@@ -78,14 +80,16 @@ updates:
         # 5.x, @cloudflare/vitest-plugin 1.x). If one is added to
         # workers/contact-form/package.json, list it here.
 
-  # Workflows: actions/checkout, actions/setup-node, cloudflare/wrangler-action
-  # (SHA-pinned with a version comment; Dependabot updates both). Majors stay
-  # ungrouped.
+  # Workflows: actions/checkout, actions/setup-node, actions/upload-artifact,
+  # cloudflare/wrangler-action (SHA-pinned with a version comment; Dependabot
+  # updates both). Majors stay ungrouped.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
-    open-pull-requests-limit: 3
+    # Budget: 1 bundle PR + a major for each of the four actions at once (the
+    # actions/* majors tend to land together on a Node runtime change).
+    open-pull-requests-limit: 5
     groups:
       actions-minor-patch:
         update-types:

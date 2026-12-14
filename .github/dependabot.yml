@@ -55,14 +55,16 @@ updates:
     open-pull-requests-limit: 5
     groups:
       # Listed FIRST: a dependency joins the first group it matches.
-      # Each @cloudflare/vitest-plugin release pins wrangler at an exact
-      # version (`npm view @cloudflare/vitest-plugin@<v> dependencies.wrangler`
-      # shows which). Bumping wrangler alone makes npm install a second,
-      # nested wrangler under the plugin, so the tests run against a
-      # different wrangler from the one that deploys. No update-types
-      # filter: a wrangler major must move with the plugin too.
+      # wrangler and @cloudflare/vitest-plugin each pin miniflare (the local
+      # workerd runtime) at an exact version: `npm view wrangler@<v>
+      # dependencies.miniflare` and the same for the plugin show which. (Up
+      # to plugin 1.8.x the plugin pinned wrangler itself instead.) Bumping
+      # one alone makes npm install a second, nested miniflare, so the tests
+      # run on a different workerd from the one `wrangler dev` uses. No
+      # update-types filter: a wrangler major must move with the plugin too.
       # It still gets a PR of its own, apart from the minor/patch bundle.
-      # Check `npm ls wrangler` shows one copy after merging.
+      # Check `npm ls miniflare` shows one copy after merging, and bump both
+      # by hand to a matching pair if Dependabot's pair doesn't match.
       worker-wrangler-lockstep:
         patterns:
           - wrangler

@@ -62,17 +62,21 @@ function post(fields = {}, { env, json = true, method = 'POST', cf, headers: ext
 }
 
 /**
- * workerd stores an outbound EmailMessage's MIME under the namespaced own
- * property "EmailMessage::raw" — `.raw` is undefined on outbound messages.
- * Guarded so a workerd rename fails loudly here instead of turning every body
- * assertion vacuous.
+ * An outbound EmailMessage exposes its MIME as `.raw`, a ReadableStream that
+ * can be read only once, so the text is cached per message. (The workerd in
+ * miniflare 5.20261113 kept a string under "EmailMessage::raw" instead.) Guarded so a
+ * workerd change fails loudly here instead of turning every body assertion
+ * vacuous.
  */
-function rawOf(msg) {
-  const raw = msg['EmailMessage::raw'] ?? msg.raw;
-  if (typeof raw !== 'string') {
-    throw new Error('Could not read raw MIME off EmailMessage — workerd may have renamed the property.');
+const rawText = new WeakMap();
+async function rawOf(msg) {
+  if (!rawText.has(msg)) {
+    if (!(msg.raw instanceof ReadableStream)) {
+      throw new Error('Could not read raw MIME off EmailMessage — workerd may have changed its shape.');
+    }
+    rawText.set(msg, await new Response(msg.raw).text());
   }
-  return raw;
+  return rawText.get(msg);
 }
 
 /** Decode RFC 2047 encoded-words. The subject always contains an em dash, so
@@ -294,7 +298,7 @@ describe('header injection', () => {
     const res = await post({ ...VALID, lastName: 'Lovelace\r\nBcc: evil@example.com' }, { env });
 
     expect(res.status).toBe(200);
-    const raw = rawOf(sentMessage(env));
+    const raw = await rawOf(sentMessage(env));
     // The CRLF became a single space inside the (encoded) subject...
     expect(headerOf(raw, 'Subject')).toBe(
       'Website inquiry — Ada Lovelace Bcc: evil@example.com (Individual Counseling)',
@@ -309,7 +313,7 @@ describe('header injection', () => {
 
     await post({ ...VALID, service: 'Couples\r\nBcc: evil@example.com' }, { env });
 
-    expect(/^Bcc:/im.test(rawOf(sentMessage(env)))).toBe(false);
+    expect(/^Bcc:/im.test(await rawOf(sentMessage(env)))).toBe(false);
   });
 
   it('rejects an email carrying CR/LF (collapse makes it fail validation)', async () => {
@@ -330,7 +334,7 @@ describe('length limits', () => {
 
     await post({ ...VALID, firstName: 'A'.repeat(150) }, { env });
 
-    expect(bodyOf(rawOf(sentMessage(env)))).toContain(`Name:    ${'A'.repeat(100)} Lovelace`);
+    expect(bodyOf(await rawOf(sentMessage(env)))).toContain(`Name:    ${'A'.repeat(100)} Lovelace`);
   });
 
   it('truncates the message at the 5000-char limit', async () => {
@@ -339,7 +343,7 @@ describe('length limits', () => {
 
     await post({ ...VALID, message: 'B'.repeat(5_100) }, { env });
 
-    const body = bodyOf(rawOf(sentMessage(env)));
+    const body = bodyOf(await rawOf(sentMessage(env)));
     expect(body).toContain('B'.repeat(5_000));
     expect(body).not.toContain('B'.repeat(5_001));
   });
@@ -350,7 +354,7 @@ describe('length limits', () => {
 
     await post({ ...VALID, message: 'Line one\nLine two' }, { env });
 
-    expect(bodyOf(rawOf(sentMessage(env)))).toContain('Line one\nLine two');
+    expect(bodyOf(await rawOf(sentMessage(env)))).toContain('Line one\nLine two');
   });
 });
 
@@ -363,7 +367,7 @@ describe('body encoding', () => {
 
     await post({ ...VALID, message: 'x'.repeat(2_000) }, { env });
 
-    const raw = rawOf(sentMessage(env));
+    const raw = await rawOf(sentMessage(env));
     expect(headerOf(raw, 'Content-Transfer-Encoding')).toBe('base64');
     expect(raw.split(/\r?\n/).every((line) => line.length <= 998)).toBe(true);
     expect(bodyOf(raw)).toContain('x'.repeat(2_000));
@@ -375,7 +379,7 @@ describe('body encoding', () => {
 
     await post({ ...VALID, message: 'Café ☕ 你好 🙂' }, { env });
 
-    expect(bodyOf(rawOf(sentMessage(env)))).toContain('Café ☕ 你好 🙂');
+    expect(bodyOf(await rawOf(sentMessage(env)))).toContain('Café ☕ 你好 🙂');
   });
 
   it('truncates the message by characters, not bytes', async () => {
@@ -384,7 +388,7 @@ describe('body encoding', () => {
 
     await post({ ...VALID, message: 'é'.repeat(MAX.message + 10) }, { env });
 
-    const body = bodyOf(rawOf(sentMessage(env)));
+    const body = bodyOf(await rawOf(sentMessage(env)));
     expect(body).toContain('é'.repeat(MAX.message));
     expect(body).not.toContain('é'.repeat(MAX.message + 1));
   });
@@ -540,7 +544,7 @@ describe('message shape', () => {
     expect(msg.from).toBe('contact@bjohnsoncounseling.com');
     expect(msg.to).toBe('inbox@example.com');
 
-    const raw = rawOf(msg);
+    const raw = await rawOf(msg);
     expect(headerOf(raw, 'From')).toBe('Brandon Johnson Counseling website <contact@bjohnsoncounseling.com>');
     expect(headerOf(raw, 'To')).toContain('inbox@example.com');
     // Replying must go to the submitter, not back to the unattended sender.
@@ -554,7 +558,7 @@ describe('message shape', () => {
 
     await post(VALID, { env });
 
-    const body = bodyOf(rawOf(sentMessage(env)));
+    const body = bodyOf(await rawOf(sentMessage(env)));
     expect(body).toContain('Name:    Ada Lovelace');
     expect(body).toContain('Email:   ada@example.com');
     expect(body).toContain('Phone:   (503) 555-0100');
@@ -569,7 +573,7 @@ describe('message shape', () => {
 
     await post(VALID, { env, cf: { timezone: 'America/Los_Angeles' } });
 
-    expect(bodyOf(rawOf(sentMessage(env)))).toMatch(/Sent .* \(sender's local time\)/);
+    expect(bodyOf(await rawOf(sentMessage(env)))).toMatch(/Sent .* \(sender's local time\)/);
   });
 
   it.each([
@@ -581,6 +585,6 @@ describe('message shape', () => {
 
     await post(VALID, { env, cf });
 
-    expect(bodyOf(rawOf(sentMessage(env)))).toMatch(/Sent \d{4}-\d{2}-\d{2}T[\d:.]+Z/);
+    expect(bodyOf(await rawOf(sentMessage(env)))).toMatch(/Sent \d{4}-\d{2}-\d{2}T[\d:.]+Z/);
   });
 });

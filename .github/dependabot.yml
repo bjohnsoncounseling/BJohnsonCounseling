@@ -3,6 +3,7 @@
 # Two independent npm trees, each with its own package-lock.json. The worker's
 # lockfile is never touched by a root `npm install`, so it needs its own entry.
 # GitHub Actions versions (.github/workflows/) get a third, monthly stream.
+# All three start at 9:00am Pacific (the timezone follows daylight saving).
 #
 # Shape of each npm stream:
 #   - Weekly, Mondays. Minor + patch bumps are bundled into ONE PR.
@@ -29,6 +30,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: '09:00'
+      timezone: America/Los_Angeles
     # Budget: 1 bundle PR + 1 for @astrojs/check + up to 5 ungrouped majors.
     open-pull-requests-limit: 10
     groups:
@@ -50,6 +53,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: '09:00'
+      timezone: America/Los_Angeles
     # Budget: 1 bundle PR + 1 lockstep PR + up to 2 ungrouped majors (vitest,
     # mimetext), with headroom.
     open-pull-requests-limit: 5
@@ -89,6 +94,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+      time: '09:00'
+      timezone: America/Los_Angeles
     # Budget: 1 bundle PR + a major for each of the four actions at once (the
     # actions/* majors tend to land together on a Node runtime change).
     open-pull-requests-limit: 5

@@ -18,7 +18,7 @@
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
     "@fontsource-variable/eb-garamond": "^6.0.0",
-    "@fontsource-variable/pontano-sans": "^5.3.1",
+    "@fontsource-variable/pontano-sans": "^6.0.0",
     "astro": "^7.5.3"
   },
   "devDependencies": {
